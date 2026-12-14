@@ -14,6 +14,7 @@ import { INJECTABLE_MARK, INJECTOR_ERRORS, isSingleProvider } from './injector.u
 export class Injector {
   private readonly providers = new Map<ProviderToken, ProviderConfig | ProviderConfig[]>();
   private readonly resolvers = new Map<ProviderToken, unknown>();
+  private readonly resolvingTokens = new Set<ProviderToken>();
 
   private parent?: Injector;
   private name?: string;
@@ -26,6 +27,7 @@ export class Injector {
    * - `parent` (optional): An optional parent injector to fall back to when a provider is not found locally.
    * - `name` (optional): A developer-defined name used for debugging and error reporting.
    * @returns A new `Injector` instance configured with the given providers and options.
+   * @throws Error If the same token has both regular and multi providers in this injector.
    *
    * @remarks If no providers are passed, a warning will be logged to the console.
    **/
@@ -62,6 +64,7 @@ export class Injector {
    * @returns The resolved instance associated with the token.
    * @throws Error If the provider cannot be found in the current or parent injectors, and neither a `notFoundValue`
    * nor the `optional` flag was provided in the options.
+   * @throws Error If a circular dependency is detected while resolving the token.
    *
    * @remarks If the token is not found in the current injector,
    * the method delegates resolution to the parent injector (if present).
@@ -133,7 +136,7 @@ export class Injector {
   /**
    * @description Registers a provider in the injector.
    * Handles both single and multi-provider configurations.
-   * If a multi provider is added for an existing token, it merges the configurations into an array.
+   * If a multi provider is added for an existing multi token, it merges the configurations into an array.
    * Clears any previously resolved instance for the given token to allow proper re resolution.
    *
    * @param providerConfig The provider configuration to register.
@@ -142,6 +145,13 @@ export class Injector {
     const token = typeof providerConfig === 'function' ? providerConfig : providerConfig.provide;
 
     if (isSingleProvider(providerConfig)) {
+      // A single provider would overwrite all multi providers registered for this token.
+      const hasExistingMultiProvider = Array.isArray(this.providers.get(token));
+
+      if (hasExistingMultiProvider) {
+        throw new Error(INJECTOR_ERRORS.THROW_MIXED_MULTI_PROVIDER(token, this.name));
+      }
+
       // If config is:
       // 1. A class (constructor);
       // 2. Config does not have a "multi" field;
@@ -157,8 +167,8 @@ export class Injector {
         // If there is already an array of providers, add a new one.
         existingProviderConfig.push(providerConfig);
       } else if (existingProviderConfig) {
-        // If there is already one regular provider (not an array), turn it into an array + add a new one.
-        this.providers.set(token, [existingProviderConfig, providerConfig]);
+        // A multi provider would change this token's result from a single value to an array.
+        throw new Error(INJECTOR_ERRORS.THROW_MIXED_MULTI_PROVIDER(token, this.name));
       } else {
         // There is no provider yet - create an array of one element.
         this.providers.set(token, [providerConfig]);
@@ -183,11 +193,28 @@ export class Injector {
     provider: ProviderConfig | ProviderConfig[],
     originName?: string,
   ): void {
-    if (Array.isArray(provider)) {
-      const resolvers = provider.map(config => this.getResolvedSingleProvider(config, originName));
-      this.resolvers.set(token, resolvers);
-    } else {
-      this.resolvers.set(token, this.getResolvedSingleProvider(provider, originName));
+    const isTokenBeingResolved = this.resolvingTokens.has(token);
+
+    if (isTokenBeingResolved) {
+      // The set keeps the active tokens in order. Append the repeated token to show the cycle.
+      const dependencyPath = [...this.resolvingTokens, token];
+      throw new Error(INJECTOR_ERRORS.THROW_CIRCULAR_DEPENDENCY(dependencyPath, originName));
+    }
+
+    this.resolvingTokens.add(token);
+
+    try {
+      if (Array.isArray(provider)) {
+        const resolvers = provider.map(config =>
+          this.getResolvedSingleProvider(config, originName),
+        );
+        this.resolvers.set(token, resolvers);
+      } else {
+        this.resolvers.set(token, this.getResolvedSingleProvider(provider, originName));
+      }
+    } finally {
+      // A failed resolution must not look like a circular dependency on the next attempt.
+      this.resolvingTokens.delete(token);
     }
   }
 

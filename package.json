@@ -1,11 +1,15 @@
 {
   "name": "angular-style-injector",
-  "version": "1.1.7",
+  "version": "2.0.0",
   "description": "Dependency injection container inspired by Angular's Injector.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && tsc -p tests && node --test .test-dist/*.test.js",
     "prepare": "npm run build",
     "prettier": "npx prettier . --write"
   },
@@ -30,6 +34,7 @@
     "reflect-metadata": "^0.1.14"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "prettier": "3.5.3",
     "typescript": "^5.0.0"
   }

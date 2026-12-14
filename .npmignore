@@ -1,5 +1,8 @@
 
 src/
+tests/
+.test-dist/
+ROADMAP.md
 *.zip
 tsconfig.json
 README.md

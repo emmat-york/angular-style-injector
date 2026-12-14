@@ -1,5 +1,7 @@
 
 node_modules/
 dist/
+.test-dist/
+.idea/
 *.log
 *.zip

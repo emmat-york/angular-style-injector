@@ -33,6 +33,15 @@ export const INJECTOR_ERRORS = {
   THROW_PROVIDER_NOT_FOUND: (token: ProviderToken, name?: string): string => {
     return `Injector Error: No provider for ${getTokenName(token)}. ${getInjectorName(name)}`;
   },
+  THROW_MIXED_MULTI_PROVIDER: (token: ProviderToken, name?: string): string => {
+    const message = `Injector Error: Cannot mix multi and regular providers for ${getTokenName(token)}.`;
+    return name ? `${message} ${getInjectorName(name)}` : message;
+  },
+  THROW_CIRCULAR_DEPENDENCY: (dependencyPath: ProviderToken[], name?: string): string => {
+    const path = dependencyPath.map(getTokenName).join(' -> ');
+    const message = `Injector Error: Circular dependency detected: ${path}.`;
+    return name ? `${message} ${getInjectorName(name)}` : message;
+  },
   THROW_DECORATOR_MISSING: (constructorName: string): string => {
     return `Injector Error: Cannot instantiate class ${constructorName} because it does not have the @Injectable decorator.`;
   },
